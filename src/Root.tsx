@@ -18,10 +18,11 @@ import { Terminal } from "./terminal/Terminal.tsx";
  *  - `VITE_ADAPTER=rithmic`: the Rithmic broker (sign-in screen, futures market
  *    data and order routing over R|Protocol). See src/rithmic/README.md.
  *  - `VITE_ADAPTER=binance`: the live-market-data example from examples/binance-adapter.
+ *  - `VITE_ADAPTER=okx`: the live-market-data example from examples/okx-adapter.
  *  - `VITE_ADAPTER=demo`, or nothing configured: the bundled demo data.
  *
- * The Hyperliquid and Binance code is loaded lazily, so neither reaches the
- * default (demo) bundle.
+ * The Hyperliquid, Binance and OKX code is loaded lazily, so none of it reaches
+ * the default (demo) bundle.
  */
 
 const choice = chooseAdapter(import.meta.env);
@@ -37,22 +38,28 @@ function Loading() {
   );
 }
 
-function BinanceOrDemo() {
-  const wantsBinance = choice === "binance";
+/** The live examples, each loaded only when chosen. */
+const LIVE_EXAMPLES: Partial<Record<typeof choice, () => Promise<OpenChartsAdapter>>> = {
+  binance: () =>
+    import("../examples/binance-adapter/binance-adapter.ts").then((m) => m.createBinancePaperAdapter()),
+  okx: () => import("../examples/okx-adapter/okx-adapter.ts").then((m) => m.createOkxPaperAdapter()),
+};
+
+function LiveExampleOrDemo() {
+  const loadExample = LIVE_EXAMPLES[choice];
   const [adapter, setAdapter] = useState<OpenChartsAdapter | null>(() =>
-    wantsBinance ? null : createDemoAdapter(),
+    loadExample ? null : createDemoAdapter(),
   );
 
   useEffect(() => {
-    if (!wantsBinance) return;
-    import("../examples/binance-adapter/binance-adapter.ts")
-      .then(({ createBinancePaperAdapter }) => createBinancePaperAdapter())
+    if (!loadExample) return;
+    loadExample()
       .then(setAdapter)
       .catch((err: unknown) => {
-        console.error("[opencharts] failed to load the Binance adapter; using the demo", err);
+        console.error(`[opencharts] failed to load the ${choice} adapter; using the demo`, err);
         setAdapter(createDemoAdapter());
       });
-  }, [wantsBinance]);
+  }, [loadExample]);
 
   if (!adapter) return null;
   return (
@@ -77,5 +84,5 @@ export function Root() {
       </Suspense>
     );
   }
-  return <BinanceOrDemo />;
+  return <LiveExampleOrDemo />;
 }
